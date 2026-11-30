@@ -59,7 +59,7 @@ runs:
         go-version: ${{ inputs.go-version }}
 
     - name: Configure private dependencies
-      uses: PiwikPRO/actions/go/goprivate@master
+      uses: glothriel/actions/go/goprivate@master
       if: ${{ inputs.goprivate-repos != '' }}
       with:
         repos: ${{ inputs.goprivate-repos }}
@@ -84,7 +84,7 @@ runs:
         args: --concurrency ${{ inputs.golangci-lint-concurrency }} --issues-exit-code=0 --timeout=${{ inputs.golangci-lint-timeout }} -c ${{ github.action_path }}/.golangci.yml
 
     - name: Generate PiwikPRO access token for inclint action
-      uses: PiwikPRO/github-app-token-generator@v1
+      uses: glothriel/actions/github-app-token-generator@master
       if: ${{ inputs.inclint == 'true' }}
       id: get-token
       with:
@@ -135,7 +135,7 @@ runs:
 
 
     - name: Run inclint action
-      uses: PiwikPRO/actions/inclint@master
+      uses: glothriel/actions/inclint@master
       if: ${{ inputs.inclint == 'true' }}
       with:
         aws-access-key-id: ${{ inputs.inclint-aws-access-key-id }}

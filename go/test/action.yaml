@@ -52,7 +52,7 @@ runs:
         go-version: ${{ inputs.go-version }}
 
     - name: Configure private dependencies
-      uses: PiwikPRO/actions/go/goprivate@master
+      uses: glothriel/actions/go/goprivate@master
       if: ${{ inputs.goprivate-repos != '' }}
       with:
         repos: ${{ inputs.goprivate-repos }}
@@ -75,7 +75,7 @@ runs:
       run: echo "coverage=$(go tool cover -func cover.out | grep 'total:' | awk '{print substr($3, 1, length($3)-1)}')" >> $GITHUB_OUTPUT
 
     - name: Generate PiwikPRO access token for coverage action
-      uses: PiwikPRO/github-app-token-generator@v1
+      uses: glothriel/actions/github-app-token-generator@master
       if: ${{ inputs.cov == 'true' }}
       id: get-token
       with:
@@ -83,7 +83,7 @@ runs:
         app-id: ${{ inputs.cov-reporeader-application-id }}
 
     - name: Run coverage action
-      uses: PiwikPRO/actions/coverage@master
+      uses: glothriel/actions/coverage@master
       if: ${{ inputs.cov == 'true' }}
       with:
         aws-access-key-id: ${{ inputs.cov-aws-access-key-id }}
