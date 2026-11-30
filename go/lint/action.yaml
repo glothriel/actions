@@ -1,11 +1,10 @@
 name: 'Lint go project'
-description: 'Sets up go and runs go linters'
+description: 'Sets up go and runs golangci-lint with the config shipped next to this action'
 inputs:
   go-version:
     required: false
     description: Version of go
     default: "1.25.x"
-  
   golangci-lint-version:
     required: false
     description: Version of golangci-lint
@@ -18,38 +17,6 @@ inputs:
     required: false
     description: Timeout for golangci-lint
     default: "300s"
-
-  inclint:
-    required: false
-    description: If incremental checking of linter errors should be enabled
-    default: "false"
-  inclint-aws-access-key-id:
-    required: false
-    description: AWS Access Key ID used for storing amount of linter errors
-  inclint-aws-secret-access-key:
-    required: false
-    description: AWS Secret Access Key used for storing amount of linter errors
-  inclint-reporeader-private-key:
-    required: true
-    description: Private key for token generator application
-  inclint-reporeader-application-id:
-    required: true
-    description: Application ID of token generator application
-  inclint-threshold:
-    required: false
-    default: "1"
-    description: How many linter errors should be fixed with every PR
-
-  goprivate-repos:
-    required: false
-    default: ""
-    description: Allows setting GOPRIVATE variable before the tests are executed
-  goprivate-reporeader-private-key:
-    required: false
-    description: Private key for token generator application
-  goprivate-reporeader-application-id:
-    required: true
-    description: Application ID of token generator application
 runs:
   using: "composite"
   steps:
@@ -58,88 +25,9 @@ runs:
       with:
         go-version: ${{ inputs.go-version }}
 
-    - name: Configure private dependencies
-      uses: glothriel/actions/go/goprivate@master
-      if: ${{ inputs.goprivate-repos != '' }}
-      with:
-        repos: ${{ inputs.goprivate-repos }}
-        reporeader-private-key: ${{ inputs.goprivate-reporeader-private-key }}
-        reporeader-application-id: ${{ inputs.goprivate-reporeader-application-id }}
-
     - name: Run linters
-      if: ${{ inputs.inclint == 'false' }}
       # commit of tag used instead of tag to avoid tag overwrite
       uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a  # v9.3.0
       with:
         version: ${{ inputs.golangci-lint-version }}
-        # Extended timeout to ensure all the linters are installed before it hits
         args: --concurrency ${{ inputs.golangci-lint-concurrency }} --timeout=${{ inputs.golangci-lint-timeout }} -c ${{ github.action_path }}/.golangci.yml
-
-    - name: Run linters (with incremental improvements)
-      if: ${{ inputs.inclint == 'true' }}
-      # commit of tag used instead of tag to avoid tag overwrite
-      uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a  # v9.3.0
-      with:
-        version: ${{ inputs.golangci-lint-version }}
-        args: --concurrency ${{ inputs.golangci-lint-concurrency }} --issues-exit-code=0 --timeout=${{ inputs.golangci-lint-timeout }} -c ${{ github.action_path }}/.golangci.yml
-
-    - name: Generate PiwikPRO access token for inclint action
-      uses: glothriel/actions/github-app-token-generator@master
-      if: ${{ inputs.inclint == 'true' }}
-      id: get-token
-      with:
-        private-key: ${{ inputs.inclint-reporeader-private-key }}
-        app-id: ${{ inputs.inclint-reporeader-application-id }}
-
-    - name: Re-run linters (uses cache) to extract amount of linter errors
-      if: ${{ inputs.inclint == 'true' }}
-      shell: bash
-      run: golangci-lint run --concurrency ${{ inputs.golangci-lint-concurrency }} --issues-exit-code=0 --timeout=${{ inputs.golangci-lint-timeout }} --output.tab.path=stdout --show-stats=false -c ${{ github.action_path }}/.golangci.yml | tee /tmp/golangci-inclint-results.txt
-
-    - name: Extract amount of linter errors
-      if: ${{ inputs.inclint == 'true' }}
-      id: get-linter-errors
-      shell: bash
-      run: echo "lintererrors=$(cat /tmp/golangci-inclint-results.txt | wc -l)" >> $GITHUB_OUTPUT
-
-    - name: Export linter output as text
-      if: ${{ inputs.inclint == 'true' }}
-      id: get-linter-output
-      shell: bash
-      # Hacks in order to support multiline output :|
-      run: |
-          LINTER_OUTPUT=$(cat /tmp/golangci-inclint-results.txt)
-          if [ -z "$LINTER_OUTPUT" ]
-          then
-                LINTER_OUTPUT="No linter errors! 🎉"
-          fi
-          echo "LINTER_OUTPUT<<EOF" >> $GITHUB_ENV
-          echo "$LINTER_OUTPUT" >> $GITHUB_ENV
-          echo "EOF" >> $GITHUB_ENV
-
-    - uses: mshick/add-pr-comment@ec328af66588ab8f77cdeb2c264f14aba45bbf59  # v3.12.0
-      if: ${{ inputs.inclint == 'true' }}
-      with:
-        message: |
-          ## Linter errors (${{ steps.get-linter-errors.outputs.lintererrors }})
-          *please consider fixing some of them if the linter fails:*
-
-          ${{ env.LINTER_OUTPUT }}"
-        repo-token: ${{ steps.get-token.outputs.token }}
-
-    - name: Generate SHA256 of golangci-lint config file
-      if: ${{ inputs.inclint == 'true' }}
-      id: get-config-sha
-      shell: bash
-      run: echo "linter-config-sha=$(sha256sum ${{ github.action_path }}/.golangci.yml | awk '{ print $1 }' | tr -d '\n')" >> $GITHUB_OUTPUT
-
-
-    - name: Run inclint action
-      uses: glothriel/actions/inclint@master
-      if: ${{ inputs.inclint == 'true' }}
-      with:
-        aws-access-key-id: ${{ inputs.inclint-aws-access-key-id }}
-        aws-secret-access-key: ${{ inputs.inclint-aws-secret-access-key }}
-        head-linter-errors: ${{ steps.get-linter-errors.outputs.lintererrors }}
-        linter-config-id: "${{ inputs.go-version }}-${{ inputs.golangci-lint-version }}-${{ steps.get-config-sha.outputs.linter-config-sha }}"
-        threshold: ${{ inputs.inclint-threshold }}
